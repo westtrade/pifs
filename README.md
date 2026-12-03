@@ -25,7 +25,7 @@ kind and are never interchangeable:**
 | kind  | `position` means                     | `length` means | digit span |
 |-------|--------------------------------------|----------------|------------|
 | `pi`  | index of the first **hex digit** of π | bytes of payload | `2 * length` digits |
-| `raw` | **byte** offset inside `raw.bin`      | bytes of payload | — |
+| `raw` | **byte** offset inside `raw`      | bytes of payload | — |
 
 `position 0` is the first hex digit after the radix point (`2`, then `4`, `3`,
 `F`). It is not a byte offset and not a file offset. `checksum` is CRC-32 over
@@ -92,11 +92,11 @@ Measured on this machine (4096-digit window, one call, single thread):
 | 8192 | 1157 ms |
 | 16384 | 1945 ms |
 
-A cold scan of the whole default range `0..16384` takes ~5.7 s at a steady
-~3.4 MB RSS. That measurement, not a guess, is why `search_end` defaults to
-`16_384`: the same scan to 100 000 digits costs about 90 s, which would make a
-store appear hung on its first write. Raise it explicitly when hit rate matters
-more than latency.
+A cold scan of the whole default range `0..16384` takes ~5.7 s with a peak RSS
+of ~3.1 MB (measured: 5656 ms, 3132 kB). That measurement, not a guess, is why
+`search_end` defaults to `16_384`: the same scan to 100 000 digits would cost a
+minute and a half, which would make a store appear hung on its first write.
+Raise it explicitly when hit rate matters more than latency.
 
 ## Write path
 
@@ -108,7 +108,7 @@ more than latency.
    will use and compare them to the needle. Only an exact match produces a `pi`
    location; a candidate that fails read-back is an error, never a silent
    fallthrough.
-5. On a miss, append the original bytes to `raw.bin` (`O_APPEND` + `fsync`) and
+5. On a miss, append the original bytes to `raw` (`O_APPEND` + `fsync`) and
    record a `raw` location.
 6. Append the index record and `fsync` it.
 
@@ -117,7 +117,7 @@ leaves the metadata untouched — it is never recorded as "not found".
 
 ## Metadata and crash safety
 
-`index.bin` is an append-only log of fixed 64-byte records:
+`index` is an append-only log of fixed 64-byte records:
 
 ```
 0..4   magic "PIFS"      20..28  kind (0=pi, 1=raw)
