@@ -37,10 +37,6 @@ module pi
 // Highest accepted digit position.
 pub const max_position = u64(1_000_000)
 
-// Positions validated against an independent reference by the test suite
-// (pi/digits_test.v reaches 65536 through the deep-sample test).
-pub const tested_max_position = u64(16_384)
-
 // Largest digit count returned by one call.
 pub const max_digits = 4096
 

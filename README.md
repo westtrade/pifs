@@ -22,10 +22,10 @@ ok=2 bad=0
 A block location is `(kind, position, length, checksum)`. **The units differ by
 kind and are never interchangeable:**
 
-| kind  | `position` means                     | `length` means | digit span |
-|-------|--------------------------------------|----------------|------------|
-| `pi`  | index of the first **hex digit** of π | bytes of payload | `2 * length` digits |
-| `raw` | **byte** offset inside `raw`      | bytes of payload | — |
+| kind  | `position` means                       | `length` means   | digit span           |
+|-------|----------------------------------------|------------------|----------------------|
+| `pi`  | index of the first **hex digit** of π  | bytes of payload | `2 * length` digits  |
+| `raw` | **byte** offset inside `raw`           | bytes of payload | —                    |
 
 `position 0` is the first hex digit after the radix point (`2`, then `4`, `3`,
 `F`). It is not a byte offset and not a file offset. `checksum` is CRC-32 over
