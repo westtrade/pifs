@@ -168,18 +168,39 @@ The store has no filenames and no directory tree, so it cannot be mounted
 directly — a filesystem driver needs `readdir` and `stat`, which have nothing to
 map onto a block index. What it can do is export a contiguous block range back
 into a file, after which any format that the kernel already understands can
-carry it. `make image` does exactly that with squashfs:
+carry it.
+
+There are two targets, and they differ only in whether the volume can be
+*labelled*:
 
 ```
-make image FILE=Readme.txt          # -> bin/image/Readme.txt.sqfs
-squashfuse bin/image/Readme.txt.sqfs /mnt/point
-cat /mnt/point/Readme.txt
-fusermount3 -u /mnt/point
+make image FILE=Readme.txt   # -> bin/image/Readme.txt.sqfs (squashfs)
+make disk  FILE=Readme.txt   # -> bin/image/Readme.txt.iso  (ISO 9660, labelled)
 ```
 
-squashfs is read-only by construction, which matches what the store can
-guarantee: it appends blocks and never rewrites them. `squashfuse` works without
-root; as root, `mount -t squashfs -o loop` does the same with no extra package.
+`make disk` is the one that shows up in the desktop with a name. squashfs has no
+volume-label field in its superblock at all, so Ubuntu can only call it
+"Volume 4.1 KB"; ISO 9660 carries a volume label, and Joliet lets non-ASCII
+survive into it. Both formats are read-only by construction, which matches what
+the store can guarantee: it appends blocks and never rewrites them.
+
+```
+$ make disk FILE=Readme.txt LABEL="Жесткий диск π"
+$ udisksctl loop-setup -f bin/image/Readme.txt.iso
+Mapped file .../Readme.txt.iso as /dev/loop34.
+$ lsblk
+NAME    SIZE FSTYPE  LABEL          MOUNTPOINT
+loop34   64K iso9660 Жесткий диск π /run/media/io/Жесткий диск π
+```
+
+udisks2 mounts it automatically and it appears in the volume list (`gio mount
+-l`) that Nautilus' sidebar reads. Unmount with `udisksctl unmount -b
+/dev/loop34`, detach with `udisksctl loop-delete -b /dev/loop34`.
+
+Without root, `udisksctl loop-setup` is enough: udisks2 mounts the image and
+adds it to the volume list, no sudo involved. squashfs additionally mounts
+through `squashfuse` if udisks is not running. Everything above was verified
+unprivileged through udisks2, not as root.
 
 The blocks must be stored one byte per block for the payload to land in π at
 all, and that is why this works for small files only. Measured on real files, a
@@ -194,6 +215,7 @@ is 20 π-blocks and a 1280-byte index.
 make test                  # all module suites + CLI test
 make bench                 # the numbers above
 make image FILE=Readme.txt # a mountable squashfs of one exported file
+make disk  FILE=Readme.txt # the same as a labelled ISO, named in the desktop
 ```
 
 The suite covers known π prefixes and deep windows against an independent
