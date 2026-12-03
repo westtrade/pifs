@@ -1,0 +1,10 @@
+# build outputs
+bin/
+tests/tmp/
+
+# local scratch space for probes and throwaway stores
+.scratch/
+
+# python reference tooling
+__pycache__/
+*.pyc
