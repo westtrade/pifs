@@ -8,7 +8,7 @@ V ?= v
 OUT ?= bin
 TEST_RANGE ?= 16384
 
-.PHONY: all build test test-pi test-raw test-index test-search test-storage test-cli bench clean fmt
+.PHONY: all build test test-pi test-raw test-index test-search test-storage test-cli bench image clean fmt
 
 all: build
 
@@ -48,6 +48,34 @@ bench: build
 	@mkdir -p $(OUT)
 	$(V) -o $(OUT)/bench_scan tools/bench_scan.v
 	$(OUT)/bench_scan
+
+# image: demonstrate the store as a mountable read-only filesystem.
+#
+# The store itself has no filenames and no directory tree, so it cannot be
+# mounted directly. This target assembles a chosen block range back into a file,
+# puts it in a directory tree, and packs that tree as squashfs -- which the
+# kernel exposes as an ordinary read-only filesystem. Everything the store
+# contributes is the export step; squashfs is the kernel's own format, not
+# something this project has to implement or trust.
+#
+#   make image FILE=path/to/Readme.txt
+#
+# Needs mksquashfs (squashfs-tools). Mounting uses squashfuse (unprivileged) or
+# `mount -t squashfs` as root.
+FILE ?= README.md
+IMAGE_DIR ?= $(OUT)/image
+IMAGE_NAME ?= Readme.txt
+
+image: build
+	@rm -rf $(IMAGE_DIR) && mkdir -p $(IMAGE_DIR)/tree
+	@./$(OUT)/pifs put $(IMAGE_DIR)/store $(FILE) --block 1 --end $(TEST_RANGE) > $(IMAGE_DIR)/blocks.txt
+	@first=$$(head -1 $(IMAGE_DIR)/blocks.txt | cut -f1); \
+	 last=$$(tail -1 $(IMAGE_DIR)/blocks.txt | cut -f1); \
+	 ./$(OUT)/pifs export $(IMAGE_DIR)/store $$first $$last $(IMAGE_DIR)/tree/$(IMAGE_NAME) >/dev/null && \
+	 echo "exported block range $$first..$$last"
+	@mksquashfs $(IMAGE_DIR)/tree $(IMAGE_DIR)/$(IMAGE_NAME).sqfs -noappend -comp gzip -quiet -no-progress
+	@echo "image: $(IMAGE_DIR)/$(IMAGE_NAME).sqfs"
+	@echo "mount:  squashfuse $(IMAGE_DIR)/$(IMAGE_NAME).sqfs /mnt/point"
 
 fmt:
 	@mkdir -p $(OUT)

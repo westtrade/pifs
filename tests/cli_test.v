@@ -105,3 +105,36 @@ fn test_cli_check_detects_a_corrupt_raw_file() {
 	assert c.exit_code != 0, 'check passed on corrupt data: ${c.output}'
 	assert c.output.contains('bad=1'), c.output
 }
+
+// export must rebuild a file from its block range, byte for byte, including a
+// payload that contains non-ASCII bytes (so no encoding step can silently help).
+fn test_cli_export_reassembles_a_block_range() {
+	build_once() or {
+		assert false, err.msg()
+		return
+	}
+	dir := os.join_path('tests', 'tmp', 'cli_export')
+	os.rmdir_all(dir) or {}
+	os.mkdir_all(dir)!
+	defer {
+		os.rmdir_all(dir) or {}
+	}
+	src := os.join_path(dir, 'in.bin')
+	data := 'Привет мир!'.bytes()
+	os.write_bytes(src, data)!
+
+	r := run('put ${dir} ${src} --block 1 --end 16384')
+	assert r.exit_code == 0, r.output
+	ids := r.output.trim_space().split_into_lines()
+	assert ids.len == data.len, 'expected one block per byte, got ${ids.len}'
+	last := ids[ids.len - 1].split('\t')[0]
+
+	out := os.join_path(dir, 'out.bin')
+	e := run('export ${dir} 0 ${last} ${out}')
+	assert e.exit_code == 0, e.output
+	assert os.read_bytes(out)! == data, 'exported bytes differ from the original'
+
+	// An inverted range is a mistake, not an empty file.
+	bad := run('export ${dir} 5 2 ${os.join_path(dir, 'bad.bin')}')
+	assert bad.exit_code != 0, bad.output
+}

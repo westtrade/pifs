@@ -4,6 +4,8 @@ tests/tmp/
 
 # local scratch space for probes and throwaway stores
 .scratch/
+.sq/
+.acc/
 
 # python reference tooling
 __pycache__/

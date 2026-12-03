@@ -43,7 +43,7 @@ search/    KMP, fed block by block so a needle may straddle a boundary
 index/     append-only record log (versioned, CRC per record, torn tail truncated)
 raw/       append-only byte blob with fsync
 storage/   the public store: routing between pi and raw, locking, checksums
-cmd/pifs/  CLI: put, get, cat, ls, check, hex, bench, gc
+cmd/pifs/  CLI: put, get, cat, ls, export, check, hex, bench, gc
 tools/     pi_reference.py (independent cross-check), bench_scan.v
 tests/     CLI-level tests + reference digit files
 ```
@@ -162,11 +162,38 @@ The store takes an exclusive `LOCK` file lock (POSIX record lock via
   readable).
 * This is a prototype: no compression, no directory hierarchy, no permissions.
 
+## Mounting it as a disk
+
+The store has no filenames and no directory tree, so it cannot be mounted
+directly — a filesystem driver needs `readdir` and `stat`, which have nothing to
+map onto a block index. What it can do is export a contiguous block range back
+into a file, after which any format that the kernel already understands can
+carry it. `make image` does exactly that with squashfs:
+
+```
+make image FILE=Readme.txt          # -> bin/image/Readme.txt.sqfs
+squashfuse bin/image/Readme.txt.sqfs /mnt/point
+cat /mnt/point/Readme.txt
+fusermount3 -u /mnt/point
+```
+
+squashfs is read-only by construction, which matches what the store can
+guarantee: it appends blocks and never rewrites them. `squashfuse` works without
+root; as root, `mount -t squashfs -o loop` does the same with no extra package.
+
+The blocks must be stored one byte per block for the payload to land in π at
+all, and that is why this works for small files only. Measured on real files, a
+4-byte block found zero matches in 120 samples against the default 16 384-digit
+window, and a 1024-byte block has a probability of about `16^-2044`. At one byte
+per block the index costs 64 bytes per payload byte, so "Привет мир!" (20 bytes)
+is 20 π-blocks and a 1280-byte index.
+
 ## Testing
 
 ```
-make test          # all module suites + CLI test
-make bench         # the numbers above
+make test                  # all module suites + CLI test
+make bench                 # the numbers above
+make image FILE=Readme.txt # a mountable squashfs of one exported file
 ```
 
 The suite covers known π prefixes and deep windows against an independent

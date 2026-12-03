@@ -15,6 +15,7 @@ const usage = 'usage:
   pifs get   <dir> <id> <out>  read a block back
   pifs cat   <dir> <id>     read a block to stdout
   pifs ls    <dir>          list blocks
+  pifs export <dir> <from> <to> <out>  reassemble a block range into a file
   pifs check <dir>          verify every block in the index
   pifs hex   <pos> <len>    print pi digits
   pifs bench <dir>          measure store/read
@@ -96,6 +97,34 @@ fn cmd_cat(o Opts) ! {
 	loc := find_or_fail(s, o.rest[0])!
 	data := s.read(loc)!
 	print(data.bytestr())
+}
+
+// cmd_export reassembles a contiguous run of block ids into one file.
+//
+// The store records blocks, not files: a `put` of one file appends its blocks in
+// order, so the file is exactly the id range that put printed. Exporting a range
+// is therefore unambiguous, where guessing "all blocks" would silently glue two
+// unrelated files together.
+fn cmd_export(o Opts) ! {
+	from := o.rest[0].u64()
+	to := o.rest[1].u64()
+	if to < from {
+		return error('export: id range ${from}..${to} is inverted')
+	}
+	mut s := open_store(o.dir, o)!
+	defer {
+		s.close() or {}
+	}
+	mut out := []u8{}
+	mut id := from
+	for id <= to {
+		loc := s.lookup(id) or { return error('export: no such block: ${id}') }
+		data := s.read(loc)!
+		out << data
+		id++
+	}
+	os.write_bytes(o.rest[2], out)!
+	println('${out.len}')
 }
 
 fn cmd_ls(o Opts) ! {
@@ -242,6 +271,7 @@ fn main() {
 		'get' { cmd_get(o) }
 		'cat' { cmd_cat(o) }
 		'ls' { cmd_ls(o) }
+		'export' { cmd_export(o) }
 		'check' { cmd_check(o) }
 		'hex' { cmd_hex(o) }
 		'bench' { cmd_bench(o) }
